@@ -1,0 +1,35 @@
+workflows:
+  roothide:
+    name: BoringSSLCertFix RootHide deb
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: 16.4
+    scripts:
+      - name: Install tools
+        script: |
+          brew install make dpkg ldid xz || true
+          echo "$(brew --prefix make)/libexec/gnubin" >> $CM_ENV
+      - name: Install RootHide Theos
+        script: |
+          git clone --recursive --depth 1 https://github.com/roothide/theos.git $HOME/theos
+          rm -rf $HOME/theos/sdks
+          git clone --depth 1 https://github.com/theos/sdks.git $HOME/theos/sdks
+          ls $HOME/theos/sdks
+          echo "THEOS=$HOME/theos" >> $CM_ENV
+      - name: Build package
+        script: |
+          export PATH="$(brew --prefix make)/libexec/gnubin:$PATH"
+          SDK=$(ls -d $THEOS/sdks/iPhoneOS*.sdk | sort -V | tail -1)
+          SDKVER=$(basename "$SDK" .sdk | sed 's/iPhoneOS//')
+          echo "Using SDK $SDKVER"
+          make --version | head -1
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide PREFIX= TARGET=iphone:clang:$SDKVER:15.0
+          mkdir -p out
+          cp packages/*.deb out/
+          ls -la out
+          for f in out/*.deb; do dpkg-deb -I "$f"; dpkg-deb -c "$f"; done
+          (cd out && shasum -a 256 *.deb > SHA256SUMS.txt)
+    artifacts:
+      - out/*.deb
+      - out/SHA256SUMS.txt
